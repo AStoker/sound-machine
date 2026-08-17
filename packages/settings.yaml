@@ -334,7 +334,7 @@ substitutions:
   # cannot exit on its own (the strip latches its frame independently of the MCU).
   # 25% of 2.9A = ~0.73A for the strip, ~2.5A of 5A total. Raise only after the
   # hardware fix, and only in small steps while watching for the same failure.
-  led_max_pct: "30%"
+  led_max_pct: "60%"
   crescent_transition: 3s            # slower ramp -> gentler current step
 
   # ---- Static presets ----
