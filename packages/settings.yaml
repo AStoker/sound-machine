@@ -305,6 +305,11 @@ substitutions:
   # forever.
   duck_reply_start_timeout: 10s
   duck_reply_end_timeout: 30s
+  # Backstop for the knob pixel's voice spinner. on_end / on_error normally stop
+  # it; this is what stops it if a turn ends without either firing, so a missed
+  # event costs one long spin rather than a pixel that cycles until the next
+  # reboot. Comfortably longer than a real turn.
+  voice_indicator_timeout: 20s
 
   # ===================================================================
   # 7. CRESCENT LIGHT - SK6812 strip, presets, sunrise, alarm
@@ -499,6 +504,16 @@ substitutions:
   knob_led_min: "0.10"               # darkest room
   knob_led_max: "0.60"               # daylight
   knob_led_gamma: "1.8"              # >1 = perceptually even fade
+  # ---- The voice-turn hue cycle (the "I heard you" spinner) ----
+  # While a voice turn is live the pixel holds at full and sweeps the hue wheel,
+  # so a wake word that actually fired is obvious from across the room instead of
+  # being something you infer from whether a reply eventually arrives.
+  # ONE FULL REVOLUTION, in ms. The fade tick is knob_led_fade_ms (50 ms), so
+  # 2000 ms is 40 steps of 9 degrees - fast enough to read as motion, fine enough
+  # that it spins rather than steps. Lower = faster; below ~800 ms the 20 Hz
+  # ceiling starts to show as visible colour jumps, and it cannot go faster than
+  # that ceiling however low this goes.
+  knob_led_cycle_ms: "2000"
 
   # ---- VL53L0X time-of-flight (knob pre-illumination) ----
   #

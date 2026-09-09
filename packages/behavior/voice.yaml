@@ -22,9 +22,19 @@
 # player's idle state is unreliable behind the mixer, which is why there is no
 # on_idle hook anywhere in this config.
 #
-# DEFINES  sound_ducked (global), resume_if_ducked, duck_watchdog, mww, va.
-# CONSUMES api/sound (sound_duck, sound_unduck), i2s_mics +
-#          external_media_player (hw/audio_chain).
+# THE "IT HEARD YOU" LIGHT
+# A wake word that fires is otherwise invisible until a reply arrives, so you are
+# left guessing whether the device is working on it or ignored you. For the
+# length of a turn the knob pixel holds at full and sweeps the hue wheel
+# (api/indicator.yaml owns how; this file owns when). It is stopped by the same
+# two events that end a turn, plus a timeout, because a spinner that can outlive
+# its turn is worse than no spinner.
+#
+# DEFINES  sound_ducked (global), resume_if_ducked, duck_watchdog,
+#          voice_indicator, voice_indicator_stop, mww, va.
+# CONSUMES api/sound (sound_duck, sound_unduck), api/indicator
+#          (indicator_cycle_set), i2s_mics + external_media_player
+#          (hw/audio_chain).
 # =====================================================================
 globals:
   # Did WE duck the background sound for a voice turn? Guards the restore.
@@ -63,6 +73,29 @@ script:
           timeout: ${duck_reply_end_timeout}
       - script.execute: resume_if_ducked
 
+  # The spinner, and its own bounded lifetime. mode: restart so a second wake
+  # word during a turn just re-arms the timeout rather than stacking a second
+  # copy of the delay - which would otherwise fire mid-turn and kill the light.
+  - id: voice_indicator
+    mode: restart
+    then:
+      - script.execute:
+          id: indicator_cycle_set
+          enabled: true
+      - delay: ${voice_indicator_timeout}
+      - script.execute:
+          id: indicator_cycle_set
+          enabled: false
+
+  # Stop the pending timeout FIRST: leaving it running would let the delay expire
+  # later and re-clear a cycle a newer turn had already started.
+  - id: voice_indicator_stop
+    then:
+      - script.stop: voice_indicator
+      - script.execute:
+          id: indicator_cycle_set
+          enabled: false
+
 micro_wake_word:
   id: mww
   microphone:
@@ -74,6 +107,7 @@ micro_wake_word:
     - model: ${wake_word_model}
       probability_cutoff: ${wake_word_cutoff}
   on_wake_word_detected:
+    - script.execute: voice_indicator
     - script.execute: sound_duck
     - lambda: 'id(sound_ducked) = true;'
     - script.execute: duck_watchdog
@@ -109,7 +143,9 @@ voice_assistant:
   # here: duck_watchdog keys off the reply announcement, which outlasts the
   # pipeline-end event.
   on_end:
+    - script.execute: voice_indicator_stop
     - micro_wake_word.start:
   on_error:
+    - script.execute: voice_indicator_stop
     - script.execute: resume_if_ducked
     - micro_wake_word.start:

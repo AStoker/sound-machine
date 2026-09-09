@@ -37,7 +37,7 @@ hardware behind it, which is what makes the invariants enforceable:
 | `api/display.yaml`   | the display driver        | `display_show_code`, `display_show_status`, `display_set_alert`, `display_show_message` |
 | `api/sound.yaml`     | the audio chain           | `noise_play`, `noise_stop`, `ambience_play(name)`, `ambience_stop`, `media_stop`, `volume_apply`, `sound_duck`/`sound_unduck` |
 | `api/light.yaml`     | the crescent strip        | `crescent_off`, `crescent_static`, `crescent_effect` |
-| `api/indicator.yaml` | the knob NeoPixel         | `indicator_set_hue`, `indicator_flash`, `indicator_glow_set` |
+| `api/indicator.yaml` | the knob NeoPixel         | `indicator_set_hue`, `indicator_flash`, `indicator_glow_set`, `indicator_cycle_set` |
 
 An api file may also own the *mechanism* that its hardware needs and callers
 should not have to think about: the display's channel priority and heartbeat, the
