@@ -35,18 +35,20 @@
 # format rules are in sounds/README.md.
 #
 # IMPLEMENTS the hardware input contract from hw/knob.yaml:
-#   on_knob_turn(clicks) / on_knob_tap / on_knob_hold
+#   on_knob_turn(clicks) / on_knob_down / on_knob_tap / on_knob_hold
 # and from hw/proximity.yaml:
 #   on_hand_near_changed
 # and from api/sound.yaml:
 #   on_audio_ready
 #
-# DEFINES  sound_option, sound_option_last (globals), sound_select,
+# DEFINES  sound_option, sound_option_last, knob_press_spent (globals),
+#          sound_select,
 #          sound_next, sound_off, volume_feedback,
 #          indicator_hue_from_volume, and the event handlers above.
 # CONSUMES api/sound (noise_play, noise_stop, media_*, volume_apply),
 #          api/display (display_show_code), api/indicator (set_hue, flash,
-#          glow_set), and reads external_media_player->volume + hand_near.
+#          glow_set), behavior/voice (voice_interrupt, voice_interrupted),
+#          and reads external_media_player->volume + hand_near.
 # =====================================================================
 globals:
   # The current selection as an option INDEX, persisted. This - not the select's
@@ -63,6 +65,13 @@ globals:
     type: int
     restore_value: yes
     initial_value: '1'          # White
+  # True when the current knob press was used up ending a voice turn, so the tap
+  # or hold that same press resolves into does nothing. Re-decided on every
+  # press, so a press that resolves into neither cannot leave it stale.
+  - id: knob_press_spent
+    type: bool
+    restore_value: no
+    initial_value: 'false'
 
 script:
   # ---- knob: rotation = volume ----
@@ -84,13 +93,32 @@ script:
           id(volume_apply)->execute(current - clicks * step);
       - script.execute: volume_feedback
 
+  # ---- knob: press during a voice turn = end the turn ----
+  # On the press EDGE, not the tap: a tap is only recognised after release plus
+  # gesture_tap_gap, and "be quiet" should not wait for that. The press is then
+  # spent - it does not also change the sound when it resolves into a tap or a
+  # hold. Turning the knob during a turn is still volume, on purpose: turning a
+  # loud reply down is a different wish from ending it.
+  - id: on_knob_down
+    then:
+      - script.execute: voice_interrupt
+      - lambda: 'id(knob_press_spent) = id(voice_interrupted);'
+
   # ---- knob: press = sound ----
   - id: on_knob_tap
     then:
-      - script.execute: sound_next
+      - if:
+          condition:
+            lambda: 'return !id(knob_press_spent);'
+          then:
+            - script.execute: sound_next
   - id: on_knob_hold
     then:
-      - script.execute: sound_off
+      - if:
+          condition:
+            lambda: 'return !id(knob_press_spent);'
+          then:
+            - script.execute: sound_off
 
   # ---- proximity: pre-light the knob so it can be found in the dark ----
   # The hue is refreshed first: a glow can be the FIRST thing that ever lights the

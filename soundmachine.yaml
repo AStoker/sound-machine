@@ -130,19 +130,20 @@ i2c:
 # EXTERNAL COMPONENTS
 # ---------------------------------------------------------------------
 external_components:
-  # FormatBCE I2S fork + XVF3800/AIC3104 drivers (audio)
+  # XVF3800 / AIC3104 drivers + the 48->16 kHz decimator microphone, from
+  # formatBCE's maintained ReSpeaker integration (the XVF3800-only repo moved
+  # here). I2S itself is core ESPHome now: the old formatBCE/esphome
+  # `respeaker_microphone` fork of i2s_audio stopped compiling at ESPHome 2026.11
+  # (the speaker base class's audio_dac_ became audio_dacs_), and the maintained
+  # integration dropped it for a core full-duplex bus - see hw/audio_chain.yaml.
+  # Pinned to a release tag, not `main`: the build pulls this on every compile,
+  # and a moving ref means an untested driver can land on the next OTA.
   - source:
       type: git
-      url: https://github.com/formatBCE/esphome
-      ref: respeaker_microphone
-    components: [ i2s_audio ]
-    refresh: 0s
-  - source:
-      type: git
-      url: https://github.com/formatBCE/Respeaker-XVF3800-ESPHome-integration
-      ref: main
-    components: [ respeaker_xvf3800, aic3104 ]
-    refresh: 0s
+      url: https://github.com/formatBCE/Respeaker-ESPHome-integration
+      ref: 2026.11.3
+    components: [ respeaker_xvf3800, aic3104, decimator ]
+    refresh: 1d
   # ssieb seesaw (rotary encoder) - superseded by the vendored copy below, which
   # carries a patched dump_summary() for ESPHome 2026.7.x. Kept for provenance.
   # - source:
@@ -155,7 +156,9 @@ external_components:
   # source would resolve against the local config dir, which the HA side does not
   # have.) For local component development, push first, then build - or
   # temporarily switch this back to `type: local, path: components`.
-  - source: github://astoker/sound-machine@main
+  # The branch follows ${firmware_ref} (settings.yaml) so a branch build gets
+  # that branch's components, not main's.
+  - source: github://astoker/sound-machine@${firmware_ref}
     components: [ ambience_player, background_sound, clock_display, noise_generator, rotary_knob, shared_helpers, speaker_amp ]
     refresh: 0s
 

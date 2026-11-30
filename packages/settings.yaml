@@ -54,6 +54,15 @@ substitutions:
   # format validation before the local override lands. This is a throwaway key.
   api_key: "kreOUJQZbPUFn1efUReXwEbfhkZzuGGXk1t2AKESiVs="
 
+  # ---- Which branch of this repo the custom components come from ----
+  # The device YAML picks the branch of the CONFIG with its packages `ref:`; this
+  # picks the branch of the C++ COMPONENTS (soundmachine.yaml external_components).
+  # They must match, or a branch build compiles that branch's YAML against main's
+  # components. To build a branch: set BOTH in the device YAML, e.g.
+  #   substitutions:  firmware_ref: my-branch
+  #   packages:       ... ref: my-branch
+  firmware_ref: main
+
   # ===================================================================
   # 2. BUSES AND PINS
   # HARDWARE.md holds the authoritative map and the wiring cautions; these are
@@ -288,10 +297,34 @@ substitutions:
   volume_step_at_full: "0.06"
 
   # ---- Voice assistant + ducking ----
-  wake_word_model: okay_nabu
-  # 0.9, down from the 0.97 default: a bit more forgiving, especially once
-  # background sound resumes after a turn.
-  wake_word_cutoff: "0.9"
+  # The okay_nabu build Home Assistant Voice PE ships (2024-12-26), NOT the bare
+  # `okay_nabu` shorthand. The shorthand resolves to an older build in
+  # esphome/micro-wake-word-models, which still fired on ordinary conversation in
+  # the room even at its author's 0.97 cutoff (the device YAML's override).
+  # The newer build is trained to reject exactly that.
+  # NOTE the scale is per-model: 0.97 on the old model is not 0.97 here.
+  # Voice PE's published measurements for THIS build, false accepts per hour on
+  # the Dinner Party Corpus (overlapping conversational speech - our failure case):
+  #   0.85 -> 0.000   (its manifest default, Voice PE's "Slightly sensitive")
+  #   0.69 -> 0.376   0.56 -> 0.751
+  # Those were measured on Voice PE's mics, not the XVF3800, so treat them as the
+  # shape of the curve rather than a promise. Still false-firing: go UP (0.90+).
+  # Missing you across the room: come down a step, not to the bottom.
+  # Changing the model changes nothing in Home Assistant - the wake word select
+  # keys on the phrase ("Okay Nabu"), and the model id below is fixed.
+  wake_word_model: https://github.com/kahrendt/microWakeWord/releases/download/okay_nabu_20241226.3/okay_nabu.json
+  wake_word_cutoff: "0.85"
+  # The "stop" word. Internal (never offered in HA's wake word selects) and
+  # enabled ONLY while a spoken reply is playing - see stop_word_window in
+  # behavior/voice.yaml for why not during listening too. 0.5 is the manifest
+  # default, and the same value Voice PE ships.
+  stop_word_model: https://github.com/kahrendt/microWakeWord/releases/download/stop/stop.json
+  stop_word_cutoff: "0.5"
+  # How long after a reply starts playing before "stop" is armed. Gives the
+  # XVF3800's echo canceller a moment on the reply's onset, so the device does
+  # not stop itself on its own voice (a reply containing the word "stop"). The
+  # knob is not delayed - this only covers the spoken word. Voice PE uses 1s.
+  stop_word_arm_delay: 1s
   mic_mute_update_interval: 60s      # was 1s - quieter logs, still functional
   duck_decibels: "15"                # dip applied to background sound for a turn
   # In MILLISECONDS, not a time period: these are passed as script parameters
@@ -327,18 +360,14 @@ substitutions:
   #   48 SK6812 RGBW at full all-channel white ~= 2.9A
   #   Speaker amp into 2x 4ohm at clipping           ~= 1.3A
   #   Flex + XVF3800 + ESP32-S3 + sensors        ~= 0.5A
-  # STOPGAP: 65% (~1.9A, ~3.7A of 5A total on paper) was enough to brown out the
-  # ESP32 in practice - the strip latches its last frame independent of the MCU,
-  # so once the rail sags enough to reset the ESP32 it can't recover: the LEDs
-  # keep drawing the same current through the reboot loop. Real fix is bulk
-  # capacitance at the strip + ESP32 5V inputs and verifying the wiring/feed
-  # topology (see HARDWARE.md); this cap is just a stopgap until that's done.
-  # THAT HARDWARE FIX IS STILL OUTSTANDING - tracked as the hardware TODO in
-  # SOUNDMACHINE.md section 4. Until it lands this value is a SAFETY LIMIT, not a
-  # brightness preference: raising it can put the device in a reboot loop it
-  # cannot exit on its own (the strip latches its frame independently of the MCU).
-  # 25% of 2.9A = ~0.73A for the strip, ~2.5A of 5A total. Raise only after the
-  # hardware fix, and only in small steps while watching for the same failure.
+  # 60% IS THE TESTED CEILING: it runs in service without brownouts. 60% of 2.9A
+  # = ~1.75A for the strip, ~3.5A of 5A total. 65% (~1.9A, ~3.7A total - fine on
+  # paper) browned out the ESP32 in practice - the strip latches its last frame
+  # independent of the MCU, so once the rail sags enough to reset the ESP32 it
+  # can't recover: the LEDs keep drawing the same current through the reboot loop.
+  # So this is a SAFETY LIMIT, not a brightness preference. Going higher needs the
+  # bulk capacitance at the strip + ESP32 5V inputs (FUTURE-DEVELOPMENT H1), then
+  # small steps while watching for the same failure. (Was 25% for a while.)
   led_max_pct: "60%"
   crescent_transition: 3s            # slower ramp -> gentler current step
 
@@ -402,12 +431,14 @@ substitutions:
   # once. The full rationale is in hw/crescent.yaml; the sizing rule is:
   #
   #     one output step = 60 / (255 x cycle_brightness x led_max_pct) degrees
-  #                     = 60 / 32 = ~1.9 at the current settings
+  #                     = 60 / 76 = ~0.8 at the current settings (60% cap)
   #
-  # 3 degrees is a shade over one step, which is the safe direction to err: too
+  # 3 degrees was sized at the old 25% cap (a step of ~1.9), a shade over one
+  # step. At 60% it spans about four, which is the safe direction to err: too
   # small and the dither stops working, too large just means the crescent holds a
   # few degrees of hue spread - and 3 degrees of hue is not something the eye
-  # picks out as a gradient. Raise it if you raise led_max_pct or the brightness.
+  # picks out as a gradient. The step SHRINKS as led_max_pct or the brightness
+  # rises, so raising either never makes 3 too small; lowering them might.
   cycle_pixel_spread_deg: "3.0"
   rainbow_effect_name: "Rainbow Arch"
   rainbow_update_interval: 500ms     # nothing animates - this is just a lazy

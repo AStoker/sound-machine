@@ -10,6 +10,9 @@
 #   on_knob_turn(clicks)  - clicks is the SIGNED change in encoder detents since
 #                           the last reading. Sign is raw hardware; deciding
 #                           which way is "up" is the handler's job.
+#   on_knob_down          - the switch closing, raised at once on the press
+#                           edge, before tap/hold can be told apart. The same
+#                           press still goes on to raise tap or hold.
 #   on_knob_tap           - a short press
 #   on_knob_hold          - a long press
 #
@@ -22,7 +25,7 @@
 #          knob_position_last / knob_position_seeded (globals, internal).
 # CONSUMES internal_i2c (device core), the gesture_*, knob_switch_pin and
 #          knob_max_clicks_per_read settings.
-# REQUIRES scripts on_knob_turn / on_knob_tap / on_knob_hold
+# REQUIRES scripts on_knob_turn / on_knob_down / on_knob_tap / on_knob_hold
 #          (behavior/sound.yaml).
 # =====================================================================
 globals:
@@ -88,6 +91,10 @@ binary_sensor:
     pin: ${knob_switch_pin}
     id: knob_press
     name: "Knob Press"
+    # The press edge, for anything that must not wait for a gesture to resolve:
+    # a tap is only known after release plus gesture_tap_gap.
+    on_press:
+      - script.execute: on_knob_down
     # Tap and hold timings are shared with the touch pad (see settings.yaml
     # section 10) so both physical controls feel the same.
     on_multi_click:

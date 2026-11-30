@@ -98,7 +98,9 @@ class AmbiencePlayer : public background_sound::BackgroundSound {
   float get_setup_priority() const override { return setup_priority::LATE; }
 
   // --- Set from YAML ---
-  void add_file(const std::string &name, audio::AudioFile *file) {
+  // const: ESPHome 2026.10 hands out flashed audio_file ids as `const AudioFile *`.
+  // Read-only here, so const also accepts the older non-const pointer.
+  void add_file(const std::string &name, const audio::AudioFile *file) {
     this->ambiences_.push_back(Ambience{name, file});
   }
   void set_gain(float gain) { this->gain_ = gain; }
@@ -123,7 +125,7 @@ class AmbiencePlayer : public background_sound::BackgroundSound {
  protected:
   struct Ambience {
     std::string name;
-    audio::AudioFile *file;
+    const audio::AudioFile *file;
   };
 
   bool fill_chunk_(const uint8_t **data, size_t *bytes) override;
@@ -147,7 +149,7 @@ class AmbiencePlayer : public background_sound::BackgroundSound {
   void select_(int index);
   // Position of `name` in ambiences_, or -1 if there is no such ambience.
   int index_of_(const std::string &name) const;
-  audio::AudioFile *file_() const { return this->ambiences_[this->current_].file; }
+  const audio::AudioFile *file_() const { return this->ambiences_[this->current_].file; }
 
   std::vector<Ambience> ambiences_;
   std::unique_ptr<micro_mp3::Mp3Decoder> decoder_;

@@ -12,7 +12,7 @@ and leave the number dead.
 |---|---|---|
 | **[H — Hardware](#h--hardware)** | H1 bulk capacitance · H2 shunt value · H3 touch electrode · H4 ToF pinhole | needs a soldering iron |
 | **[C — Calibration](#c--calibration)** | C1 ToF deviation thresholds · C2 gesture timing · C3 noise gain · C4 dim curve | needs the assembled machine |
-| **[V — Validation](#v--validation)** | V1 AEC over noise · V2 sunrise on the final crescent · V3 `(?)` constants · V4 crescent green glitch | needs measuring, not changing |
+| **[V — Validation](#v--validation)** | V1 AEC over noise · V2 sunrise on the final crescent · V3 `(?)` constants · V4 crescent green glitch · V5 core-I2S audio + ending a voice turn | needs measuring, not changing |
 | **[F — Features](#f--features)** | F1 touchless wake | not built |
 | **[T — Tech debt](#t--tech-debt)** | T1 blanket `except ImportError` · T2 stability foot span · ~~T3–T5 flashed-audio looping~~ *(resolved by removal — read before re-adding audio)* · T6 speaker hiss | optional |
 
@@ -22,13 +22,15 @@ and leave the number dead.
 
 ### H1. Install the brownout-fix bulk capacitance ⭐ highest value
 
-**The one hardware task left, and it is currently costing three quarters of the
-crescent's brightness.**
+**The one hardware task left, and it is what holds the crescent at 60% of what
+the strip can draw.**
 
 The ESP32 resets on transient rail sag. The diagnosis is settled; the fix has not
-been fitted. What is standing in for it is `led_max_pct: 25%`
-([`packages/settings.yaml`](packages/settings.yaml)), which caps the strip at
-~0.73 A so the transient stays under the trigger point.
+been fitted. What is standing in for it is `led_max_pct: 60%`
+([`packages/settings.yaml`](packages/settings.yaml)) — the highest value confirmed
+stable in service — which caps the strip at ~1.75 A so the transient stays under
+the trigger point. (It sat at 25% for a while; 60% has since run without
+brownouts.)
 
 **What to fit**
 - 470–1000 µF low-ESR electrolytic **+** 1–10 µF X7R ceramic at the Flex board's
@@ -37,7 +39,7 @@ been fitted. What is standing in for it is `led_max_pct: 25%`
 - Then verify the wiring/feed topology to the strip — a long thin feed is its own
   problem and capacitance will not rescue it.
 
-**Two things that make this counter-intuitive, and are why 25% looks excessive**
+**Two things that make this counter-intuitive, and are why a cap is needed at all**
 1. **The paper budget was never the constraint.** The cap used to be 65% — ~1.9 A
    for the strip, ~3.7 A of a 5 A rail, comfortable — and it still browned out.
    The failure is the *transient*, not the average.
@@ -45,10 +47,11 @@ been fitted. What is standing in for it is `led_max_pct: 25%`
    the MCU, so once the rail sags enough to reset the ESP32, the strip keeps
    drawing the same current straight through the reboot loop.
 
-**Acceptance test.** Raise `led_max_pct` in small steps, watching for a reset
-during a **sunrise ramp** (worst case — a rising current step across all 48 px)
-and during loud audio. Full white at 100% is ~2.9 A for the strip; simply getting
-back to 65% is a **2.6× improvement in output**.
+**Acceptance test.** Raise `led_max_pct` above 60% in small steps, watching for a
+reset during a **sunrise ramp** (worst case — a rising current step across all
+48 px) and during loud audio. Full white at 100% is ~2.9 A for the strip, so the
+headroom left is up to **1.67×** today's output; 65% is the first step to clear,
+since that is where it browned out before.
 
 **Related tell.** The IS31FL3731 matrices have no NVM and revert to their
 power-on state after a rail glitch, so unexplained display corruption is
@@ -299,6 +302,36 @@ at the first pixel; one series diode on the strip's 5 V to bring VDD to ~4.4 V s
 **Related:** [H1](#h1-install-the-brownout-fix-bulk-capacitance--highest-value) is a
 plausible contributor either way — VIH is referenced to VDD, so rail sag moves the
 threshold under a fixed 3.3 V drive.
+
+### V5. Bench-check the core-I2S audio chain and ending a voice turn
+
+ESPHome 2026.11 broke the formatBCE `i2s_audio` fork, so the audio chain moved to
+what formatBCE's maintained XVF3800 package does: **one core full-duplex I2S bus**
+for mics and speaker, plus its `decimator` microphone for 48 → 16 kHz (the fork
+used to do that inside `i2s_audio`). It compiles; it has not yet run on the
+machine. In the same change the wake-word engine stopped parking itself on
+detection, so it now shares the mic with the pipeline for the whole turn.
+
+Check, in this order:
+
+1. **Boot and play.** Each noise colour, an ambience, and an HA-pushed stream —
+   no stutter, no "queue overflow" / "desynced" lines in the log.
+2. **A plain voice turn.** "Okay Nabu, what time is it?" — wake, transcription,
+   reply, background sound ducks and comes back. Then **V1** over noise.
+3. **Ending a turn early** — each should cut it off and leave the mic closed:
+   a knob press while listening, and again while it is replying (the press must
+   *not* also change the sound); "stop" during a long reply; "Okay Nabu" again
+   mid-turn; "stop listening" / "cancel" said as the command (silent, via the
+   HA automation *Voice: stop / cancel ends the turn silently*).
+4. **False wakes.** A normal conversation near the machine for an evening. Still
+   waking: raise `wake_word_cutoff` (device YAML). Missing you: lower it a step —
+   the scale belongs to the Voice PE model now, so the old 0.97 means nothing.
+
+If audio stutters only *during* a turn, suspect the wake-word engine and the
+pipeline both reading the mic — `stop_after_detection: true` in
+`behavior/voice.yaml` restores the old behaviour: the engine pauses from the wake
+word until the pipeline ends (which is when the reply starts playing), so while it
+is *listening* only the knob can cancel. "Stop" during the reply still works.
 
 ---
 

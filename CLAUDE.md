@@ -104,7 +104,7 @@ each id must be defined exactly once. Top-level list keys (`sensor:`, `script:`,
 **The two rules** (details in `packages/README.md`):
 
 1. **Writes go through the api; reads do not.** A behavior package calls
-   `noise_play(1)` rather than `id(noise).start()`, but reads
+   `noise_play(1)` rather than `id(noise_gen).start()`, but reads
    `external_media_player->volume` or `id(battery_low).state` freely — ESPHome
    scripts can't return values, so routing reads through them buys nothing.
 2. **Hardware raises events; behavior implements them.** `hw/knob.yaml` calls
@@ -246,10 +246,13 @@ These exist because the config is pulled onto Home Assistant as a remote package
    from HA's own `secrets.yaml`. Local substitutions win over package ones. Keep
    new credentials as substitutions, never `!secret`, in this repo.
 2. **Custom components via git source.** `external_components` uses
-   `github://astoker/sound-machine@main` (a `type: local, path: components`
+   `github://astoker/sound-machine@${firmware_ref}` (a `type: local, path: components`
    source would resolve against the *build machine's* config dir, which HA
    doesn't have). Tradeoff: editing a component requires push-then-build; for a
    fast local loop, temporarily switch that one source back to `type: local`.
+   `firmware_ref` defaults to `main`; to build a branch from HA, set it AND the
+   device YAML's packages `ref:` to that branch, or the branch's YAML compiles
+   against main's components.
 3. **Flashed media via a `*_source` substitution defaulting to a URL.** ESPHome
    resolves a local `file:` path against the build machine's config dir, so on
    HA a bare `sounds/...` path is not found even though the file is in the repo.
@@ -276,15 +279,15 @@ knowing before you trust a number.
 - **Touch pad** — `touch_threshold` **2500**, derived from measured noise and
   press deltas; see the working in `packages/settings.yaml` §7.
 
-> **`led_max_pct: 25%` IS A SAFETY LIMIT, NOT A BRIGHTNESS PREFERENCE. Do not
-> raise it.** The brownout-fix bulk capacitance has **not** been installed; this
-> cap is the workaround standing in for it. 65% was tried and still reset the
-> ESP32, at ~3.7 A of a 5 A rail — the average draw was never the constraint, the
-> transient is. And the failure does not self-clear: the SK6812s latch their last
-> frame independently of the MCU, so a rail sag that resets the ESP32 leaves the
-> strip drawing the same current through the whole reboot loop. If the crescent
-> looks dim and you are tempted to fix it in firmware, that is this. See the
-> hardware TODO in `SOUNDMACHINE.md` §4.
+> **`led_max_pct: 60%` IS THE TESTED CEILING — A SAFETY LIMIT, NOT A BRIGHTNESS
+> PREFERENCE. Do not raise it in firmware.** The machine runs at 60% in service
+> without brownouts. 65% reset the ESP32, at ~3.7 A of a 5 A rail — the average
+> draw was never the constraint, the transient is. And the failure does not
+> self-clear: the SK6812s latch their last frame independently of the MCU, so a
+> rail sag that resets the ESP32 leaves the strip drawing the same current through
+> the whole reboot loop. Going past 60% is the bulk-capacitance fix
+> (FUTURE-DEVELOPMENT **H1**) and its step-up test, not a settings change. (The cap
+> sat at 25% for a while; some older history still says so.)
 
 **Still assumed, so do not build on it:**
 - **`ups_shunt_ohms` (`0.01 Ω`)** is inherited from the module's documentation,
