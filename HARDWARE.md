@@ -107,7 +107,7 @@ the table on every run, and `check_docs.py` fails the build on a mismatch.
 > **History / drift:** earlier design notes referenced a **144 LED/m** strip, an
 > **XL6009 boost converter** and an **R80 / R96 / R117 circular** crescent. The
 > current build is **60 LED/m on a flattened ellipse, powered directly from the
-> UPS 5V rail** (~0.73 A at the 25% cap — see the power budget below). The full
+> UPS 5V rail** (~1.75 A at the 60% cap — see the power budget below). The full
 > table of what changed from the original design is in
 > [`RETROSPECTIVE.md`](RETROSPECTIVE.md) §4.
 
@@ -233,23 +233,24 @@ in the `battery_charging` sensor and drop the multiply filter.
 | TPA2016 into 2× 4Ω at clipping | ~1.3 A (set by the 4Ω load, not the 5W driver rating) |
 | Flex + XVF3800 + ESP32-S3 + sensors | ~0.5 A |
 
-The crescent is **hard-capped at 25% of full white** in firmware
-(`led_max_pct`, applied via `color_correct`) → ~0.73 A for the strip, ~2.5 A
+The crescent is **hard-capped at 60% of full white** in firmware
+(`led_max_pct`, applied via `color_correct`) → ~1.75 A for the strip, ~3.5 A
 total of the 5 A budget. This is a physical PWM ceiling, not just a UI limit, and
 it also keeps the sealed dome from overheating.
 
-> **⚠ That 25% is a STOPGAP standing in for a hardware fix that has not been
-> done.** The cap was **65%** (~1.9 A, ~3.7 A total — comfortably inside the 5 A
-> budget on paper) and it **still browned out the ESP32 in practice.** Headroom
-> on paper is not the constraint; the *transient* is. Worse, the failure does not
+> **⚠ 60% is the tested ceiling, standing in for a hardware fix that has not been
+> done.** It runs at 60% in service without brownouts. At **65%** (~1.9 A, ~3.7 A
+> total — comfortably inside the 5 A budget on paper) it **browned out the ESP32
+> in practice.** Headroom on paper is not the constraint; the *transient* is.
+> Worse, the failure does not
 > self-clear: **the strip latches its last frame independently of the MCU**, so
 > once the rail sags far enough to reset the ESP32, the LEDs keep drawing the same
 > current straight through the reboot loop.
 >
 > The real fix is **bulk capacitance at the strip and ESP32 5V inputs** plus
 > verifying the feed topology — tracked as **H1** in
-> [`FUTURE-DEVELOPMENT.md`](FUTURE-DEVELOPMENT.md). **Do not raise `led_max_pct` before
-> that is installed**, and when you do, raise it in small steps while watching for
+> [`FUTURE-DEVELOPMENT.md`](FUTURE-DEVELOPMENT.md). **Do not raise `led_max_pct` above
+> 60% before that is installed**, and when you do, raise it in small steps while watching for
 > the same failure. The brightness you are looking at is a symptom of an unfixed
 > power problem, not a design choice.
 

@@ -22,13 +22,15 @@ and leave the number dead.
 
 ### H1. Install the brownout-fix bulk capacitance ⭐ highest value
 
-**The one hardware task left, and it is currently costing three quarters of the
-crescent's brightness.**
+**The one hardware task left, and it is what holds the crescent at 60% of what
+the strip can draw.**
 
 The ESP32 resets on transient rail sag. The diagnosis is settled; the fix has not
-been fitted. What is standing in for it is `led_max_pct: 25%`
-([`packages/settings.yaml`](packages/settings.yaml)), which caps the strip at
-~0.73 A so the transient stays under the trigger point.
+been fitted. What is standing in for it is `led_max_pct: 60%`
+([`packages/settings.yaml`](packages/settings.yaml)) — the highest value confirmed
+stable in service — which caps the strip at ~1.75 A so the transient stays under
+the trigger point. (It sat at 25% for a while; 60% has since run without
+brownouts.)
 
 **What to fit**
 - 470–1000 µF low-ESR electrolytic **+** 1–10 µF X7R ceramic at the Flex board's
@@ -37,7 +39,7 @@ been fitted. What is standing in for it is `led_max_pct: 25%`
 - Then verify the wiring/feed topology to the strip — a long thin feed is its own
   problem and capacitance will not rescue it.
 
-**Two things that make this counter-intuitive, and are why 25% looks excessive**
+**Two things that make this counter-intuitive, and are why a cap is needed at all**
 1. **The paper budget was never the constraint.** The cap used to be 65% — ~1.9 A
    for the strip, ~3.7 A of a 5 A rail, comfortable — and it still browned out.
    The failure is the *transient*, not the average.
@@ -45,10 +47,11 @@ been fitted. What is standing in for it is `led_max_pct: 25%`
    the MCU, so once the rail sags enough to reset the ESP32, the strip keeps
    drawing the same current straight through the reboot loop.
 
-**Acceptance test.** Raise `led_max_pct` in small steps, watching for a reset
-during a **sunrise ramp** (worst case — a rising current step across all 48 px)
-and during loud audio. Full white at 100% is ~2.9 A for the strip; simply getting
-back to 65% is a **2.6× improvement in output**.
+**Acceptance test.** Raise `led_max_pct` above 60% in small steps, watching for a
+reset during a **sunrise ramp** (worst case — a rising current step across all
+48 px) and during loud audio. Full white at 100% is ~2.9 A for the strip, so the
+headroom left is up to **1.67×** today's output; 65% is the first step to clear,
+since that is where it browned out before.
 
 **Related tell.** The IS31FL3731 matrices have no NVM and revert to their
 power-on state after a rail glitch, so unexplained display corruption is

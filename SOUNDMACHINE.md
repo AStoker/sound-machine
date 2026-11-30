@@ -263,7 +263,9 @@ close to the terminals, plus an input-side cap on the LED supply.
 
 **That capacitance has not been installed.** What is actually in service is a
 firmware workaround: the crescent's current ceiling (`led_max_pct`) is held at
-**25%**, which keeps the transient small enough not to trigger it. This is why
+**60%** — the highest value confirmed stable in service (it sat at 25% for a
+while; 65% browned out) — which keeps the transient small enough not to trigger
+it. This is why
 the light is dimmer than the hardware can drive. Two things make it more than a
 cosmetic compromise:
 
@@ -348,7 +350,7 @@ one numbered entry each, so it can be referenced from code and commits. Summary:
 
 | | |
 |---|---|
-| **H1** | Install the brownout-fix bulk capacitance — **the highest-value item.** It is currently costing three quarters of the crescent's brightness, because `led_max_pct: 25%` is standing in for it. |
+| **H1** | Install the brownout-fix bulk capacitance — **the highest-value item.** It is what holds the crescent at `led_max_pct: 60%`, the highest value confirmed stable (65% browned out). |
 | **H2 / H3** | Verify the UPS shunt value; settle which touch electrode is actually installed and re-calibrate if needed. |
 | **C1–C4** | Calibrate the ToF thresholds and the gesture dead band; tune the brown-noise makeup gain and the auto-dim curve. |
 | **V1–V3** | Validate wake-word-over-noise in the enclosure; re-check the sunrise against the final crescent; measure the remaining `(?)` geometry constants. |

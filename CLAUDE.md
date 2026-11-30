@@ -279,15 +279,15 @@ knowing before you trust a number.
 - **Touch pad** — `touch_threshold` **2500**, derived from measured noise and
   press deltas; see the working in `packages/settings.yaml` §7.
 
-> **`led_max_pct: 25%` IS A SAFETY LIMIT, NOT A BRIGHTNESS PREFERENCE. Do not
-> raise it.** The brownout-fix bulk capacitance has **not** been installed; this
-> cap is the workaround standing in for it. 65% was tried and still reset the
-> ESP32, at ~3.7 A of a 5 A rail — the average draw was never the constraint, the
-> transient is. And the failure does not self-clear: the SK6812s latch their last
-> frame independently of the MCU, so a rail sag that resets the ESP32 leaves the
-> strip drawing the same current through the whole reboot loop. If the crescent
-> looks dim and you are tempted to fix it in firmware, that is this. See the
-> hardware TODO in `SOUNDMACHINE.md` §4.
+> **`led_max_pct: 60%` IS THE TESTED CEILING — A SAFETY LIMIT, NOT A BRIGHTNESS
+> PREFERENCE. Do not raise it in firmware.** The machine runs at 60% in service
+> without brownouts. 65% reset the ESP32, at ~3.7 A of a 5 A rail — the average
+> draw was never the constraint, the transient is. And the failure does not
+> self-clear: the SK6812s latch their last frame independently of the MCU, so a
+> rail sag that resets the ESP32 leaves the strip drawing the same current through
+> the whole reboot loop. Going past 60% is the bulk-capacitance fix
+> (FUTURE-DEVELOPMENT **H1**) and its step-up test, not a settings change. (The cap
+> sat at 25% for a while; some older history still says so.)
 
 **Still assumed, so do not build on it:**
 - **`ups_shunt_ohms` (`0.01 Ω`)** is inherited from the module's documentation,
