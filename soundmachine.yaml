@@ -132,10 +132,13 @@ i2c:
 external_components:
   # XVF3800 / AIC3104 drivers + the 48->16 kHz decimator microphone, from
   # formatBCE's maintained ReSpeaker integration (the XVF3800-only repo moved
-  # here). I2S itself is core ESPHome now: the old formatBCE/esphome
-  # `respeaker_microphone` fork of i2s_audio stopped compiling at ESPHome 2026.11
-  # (the speaker base class's audio_dac_ became audio_dacs_), and the maintained
-  # integration dropped it for a core full-duplex bus - see hw/audio_chain.yaml.
+  # here). I2S itself is core ESPHome now. The old formatBCE/esphome
+  # `respeaker_microphone` fork of i2s_audio existed for one job: the XVF3800 is
+  # the I2S clock master at 48 kHz, the mics share the speaker's clocks, and wake
+  # word + voice assistant need 16 kHz - so the fork kept every third frame inside
+  # the mic driver. The `decimator` mic does that on top of core i2s_audio now;
+  # the fork itself stopped compiling at ESPHome 2026.11 (audio_dac_ ->
+  # audio_dacs_). See hw/audio_chain.yaml.
   # Pinned to a release tag, not `main`: the build pulls this on every compile,
   # and a moving ref means an untested driver can land on the next OTA.
   - source:

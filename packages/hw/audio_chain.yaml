@@ -85,9 +85,9 @@ interval:
 # ---------------------------------------------------------------------
 # I2S to/from the XVF3800. The pins are fixed by the Flex's routing. ONE
 # full-duplex bus: the microphones and the speaker share the XVF3800's clocks,
-# so they share a bus rather than two buses claiming the same pins (the old
-# arrangement, which needed the formatBCE i2s_audio fork). Mirrors formatBCE's
-# maintained XVF3800 hardware package.
+# so they share a bus (core i2s_audio gained full duplex in ESPHome 2026.11)
+# rather than two buses both claiming the clock pins via allow_other_uses.
+# Mirrors formatBCE's maintained XVF3800 hardware package.
 # ---------------------------------------------------------------------
 i2s_audio:
   - id: i2s_bus
