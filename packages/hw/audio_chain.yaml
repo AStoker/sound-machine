@@ -25,7 +25,7 @@
 # DEFINES  amp, i2s_output, i2s_input, aic3104_dac, i2s_mics, i2s_audio_speaker,
 #          announcement_resampling_speaker, media_resampling_speaker,
 #          mixing_speaker + its four inputs (announcement/media/noise/ambience),
-#          noise, ambience (ambience_player) + the la_la_sad and crickets files it
+#          noise_gen, ambience (ambience_player) + the la_la_sad and crickets files it
 #          reads, external_media_player, respeaker, mic_mute_switch, and the
 #          amp's configuration re-assert tick.
 # CONSUMES internal_i2c (device core), the audio settings.
@@ -182,8 +182,11 @@ speaker:
 
 # The noise generator (custom component, components/noise_generator). Colour is
 # selected at runtime through api/sound.yaml, never here.
+# NOT `id: noise`: ESPHome 2026.10 added a core `noise` component (the API's
+# encryption), and every id is a global C++ variable in main.cpp, so a bare
+# `noise` became "reference to 'noise' is ambiguous" and nothing compiled.
 noise_generator:
-  id: noise
+  id: noise_gen
   speaker: noise_mixing_input
   sample_rate: 48000
   gain: ${noise_gain}

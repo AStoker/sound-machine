@@ -104,7 +104,7 @@ each id must be defined exactly once. Top-level list keys (`sensor:`, `script:`,
 **The two rules** (details in `packages/README.md`):
 
 1. **Writes go through the api; reads do not.** A behavior package calls
-   `noise_play(1)` rather than `id(noise).start()`, but reads
+   `noise_play(1)` rather than `id(noise_gen).start()`, but reads
    `external_media_player->volume` or `id(battery_low).state` freely — ESPHome
    scripts can't return values, so routing reads through them buys nothing.
 2. **Hardware raises events; behavior implements them.** `hw/knob.yaml` calls
