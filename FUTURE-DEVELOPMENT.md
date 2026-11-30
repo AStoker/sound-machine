@@ -12,7 +12,7 @@ and leave the number dead.
 |---|---|---|
 | **[H — Hardware](#h--hardware)** | H1 bulk capacitance · H2 shunt value · H3 touch electrode · H4 ToF pinhole | needs a soldering iron |
 | **[C — Calibration](#c--calibration)** | C1 ToF deviation thresholds · C2 gesture timing · C3 noise gain · C4 dim curve | needs the assembled machine |
-| **[V — Validation](#v--validation)** | V1 AEC over noise · V2 sunrise on the final crescent · V3 `(?)` constants · V4 crescent green glitch | needs measuring, not changing |
+| **[V — Validation](#v--validation)** | V1 AEC over noise · V2 sunrise on the final crescent · V3 `(?)` constants · V4 crescent green glitch · V5 core-I2S audio + ending a voice turn | needs measuring, not changing |
 | **[F — Features](#f--features)** | F1 touchless wake | not built |
 | **[T — Tech debt](#t--tech-debt)** | T1 blanket `except ImportError` · T2 stability foot span · ~~T3–T5 flashed-audio looping~~ *(resolved by removal — read before re-adding audio)* · T6 speaker hiss | optional |
 
@@ -299,6 +299,36 @@ at the first pixel; one series diode on the strip's 5 V to bring VDD to ~4.4 V s
 **Related:** [H1](#h1-install-the-brownout-fix-bulk-capacitance--highest-value) is a
 plausible contributor either way — VIH is referenced to VDD, so rail sag moves the
 threshold under a fixed 3.3 V drive.
+
+### V5. Bench-check the core-I2S audio chain and ending a voice turn
+
+ESPHome 2026.11 broke the formatBCE `i2s_audio` fork, so the audio chain moved to
+what formatBCE's maintained XVF3800 package does: **one core full-duplex I2S bus**
+for mics and speaker, plus its `decimator` microphone for 48 → 16 kHz (the fork
+used to do that inside `i2s_audio`). It compiles; it has not yet run on the
+machine. In the same change the wake-word engine stopped parking itself on
+detection, so it now shares the mic with the pipeline for the whole turn.
+
+Check, in this order:
+
+1. **Boot and play.** Each noise colour, an ambience, and an HA-pushed stream —
+   no stutter, no "queue overflow" / "desynced" lines in the log.
+2. **A plain voice turn.** "Okay Nabu, what time is it?" — wake, transcription,
+   reply, background sound ducks and comes back. Then **V1** over noise.
+3. **Ending a turn early** — each should cut it off and leave the mic closed:
+   a knob press while listening, and again while it is replying (the press must
+   *not* also change the sound); "stop" during a long reply; "Okay Nabu" again
+   mid-turn; "stop listening" / "cancel" said as the command (silent, via the
+   HA automation *Voice: stop / cancel ends the turn silently*).
+4. **False wakes.** A normal conversation near the machine for an evening. Still
+   waking: raise `wake_word_cutoff` (device YAML). Missing you: lower it a step —
+   the scale belongs to the Voice PE model now, so the old 0.97 means nothing.
+
+If audio stutters only *during* a turn, suspect the wake-word engine and the
+pipeline both reading the mic — `stop_after_detection: true` in
+`behavior/voice.yaml` restores the old behaviour: the engine pauses from the wake
+word until the pipeline ends (which is when the reply starts playing), so while it
+is *listening* only the knob can cancel. "Stop" during the reply still works.
 
 ---
 
