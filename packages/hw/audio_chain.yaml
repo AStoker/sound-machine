@@ -22,7 +22,7 @@
 #   at all; it carries the TTS reply and Home Assistant's audio, and nothing that
 #   loops.
 #
-# DEFINES  amp, i2s_output, i2s_input, aic3104_dac, i2s_mics, i2s_audio_speaker,
+# DEFINES  amp, i2s_bus, aic3104_dac, i2s_mics_raw, i2s_mics, i2s_audio_speaker,
 #          announcement_resampling_speaker, media_resampling_speaker,
 #          mixing_speaker + its four inputs (announcement/media/noise/ambience),
 #          noise_gen, ambience (ambience_player) + the la_la_sad and crickets files it
@@ -83,25 +83,17 @@ interval:
             ESP_LOGW("speaker_amp", "re-assert failed - amp may be on factory defaults (AGC ON)");
 
 # ---------------------------------------------------------------------
-# I2S to/from the XVF3800. The pins are fixed by the Flex's routing, and the
-# clock pins are shared between the input and output buses - hence
-# allow_other_uses on both.
+# I2S to/from the XVF3800. The pins are fixed by the Flex's routing. ONE
+# full-duplex bus: the microphones and the speaker share the XVF3800's clocks,
+# so they share a bus rather than two buses claiming the same pins (the old
+# arrangement, which needed the formatBCE i2s_audio fork). Mirrors formatBCE's
+# maintained XVF3800 hardware package.
 # ---------------------------------------------------------------------
 i2s_audio:
-  - id: i2s_output
-    i2s_lrclk_pin:
-      number: ${pin_i2s_ws}
-      allow_other_uses: true
-    i2s_bclk_pin:
-      number: ${pin_i2s_bclk}
-      allow_other_uses: true
-  - id: i2s_input
-    i2s_lrclk_pin:
-      number: ${pin_i2s_ws}
-      allow_other_uses: true
-    i2s_bclk_pin:
-      number: ${pin_i2s_bclk}
-      allow_other_uses: true
+  - id: i2s_bus
+    full_duplex: true
+    i2s_lrclk_pin: ${pin_i2s_ws}
+    i2s_bclk_pin: ${pin_i2s_bclk}
 
 audio_dac:
   - platform: aic3104
@@ -110,16 +102,27 @@ audio_dac:
     i2c_id: internal_i2c
 
 microphone:
+  # The bus clocks run at 48 kHz for the speaker, so the mics do too...
   - platform: i2s_audio
-    id: i2s_mics
+    id: i2s_mics_raw
     i2s_din_pin: ${pin_i2s_din}
     adc_type: external
     pdm: false
     sample_rate: 48000
     bits_per_sample: 32bit
     i2s_mode: secondary        # the XVF3800 is the I2S master
-    i2s_audio_id: i2s_input
+    i2s_audio_id: i2s_bus
     channel: stereo
+  # ...and wake word + voice assistant need 16 kHz. The XVF3800's output has no
+  # content above 8 kHz, so the decimator keeps 1 frame in 3 with no filter (the
+  # stock resampler would dull 4-7.5 kHz). Both channels kept; consumers pick
+  # channel 0, the clean beamformed output, as before. The old fork did this
+  # inside i2s_audio, which is why i2s_mics used to be the raw I2S mic.
+  - platform: decimator
+    id: i2s_mics
+    microphone:
+      microphone: i2s_mics_raw
+      channels: [0, 1]
 
 speaker:
   - platform: i2s_audio
@@ -128,7 +131,7 @@ speaker:
     i2s_mode: secondary
     i2s_dout_pin: ${pin_i2s_dout}
     bits_per_sample: 32bit
-    i2s_audio_id: i2s_output
+    i2s_audio_id: i2s_bus
     dac_type: external
     channel: stereo
     timeout: never             # never tear the stream down; noise runs for hours

@@ -54,6 +54,15 @@ substitutions:
   # format validation before the local override lands. This is a throwaway key.
   api_key: "kreOUJQZbPUFn1efUReXwEbfhkZzuGGXk1t2AKESiVs="
 
+  # ---- Which branch of this repo the custom components come from ----
+  # The device YAML picks the branch of the CONFIG with its packages `ref:`; this
+  # picks the branch of the C++ COMPONENTS (soundmachine.yaml external_components).
+  # They must match, or a branch build compiles that branch's YAML against main's
+  # components. To build a branch: set BOTH in the device YAML, e.g.
+  #   substitutions:  firmware_ref: my-branch
+  #   packages:       ... ref: my-branch
+  firmware_ref: main
+
   # ===================================================================
   # 2. BUSES AND PINS
   # HARDWARE.md holds the authoritative map and the wiring cautions; these are
@@ -290,9 +299,10 @@ substitutions:
   # ---- Voice assistant + ducking ----
   # The okay_nabu build Home Assistant Voice PE ships (2024-12-26), NOT the bare
   # `okay_nabu` shorthand. The shorthand resolves to an older build in
-  # esphome/micro-wake-word-models whose own manifest cutoff is 0.97 - and this
-  # used to run it at 0.9, i.e. MORE permissive than its author's default, which
-  # is exactly "fires on ordinary conversation in the room".
+  # esphome/micro-wake-word-models, which still fired on ordinary conversation in
+  # the room even at its author's 0.97 cutoff (the device YAML's override).
+  # The newer build is trained to reject exactly that.
+  # NOTE the scale is per-model: 0.97 on the old model is not 0.97 here.
   # Voice PE's published measurements for THIS build, false accepts per hour on
   # the Dinner Party Corpus (overlapping conversational speech - our failure case):
   #   0.85 -> 0.000   (its manifest default, Voice PE's "Slightly sensitive")
