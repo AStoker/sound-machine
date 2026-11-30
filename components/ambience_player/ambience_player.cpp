@@ -155,7 +155,7 @@ size_t AmbiencePlayer::decode_frame_() {
   for (int attempt = 0; attempt < MAX_DECODE_ATTEMPTS; attempt++) {
     if (!this->active_)
       return 0;
-    audio::AudioFile *file = this->file_();
+    const audio::AudioFile *file = this->file_();
     if (this->read_pos_ >= file->length)
       this->rewind_();
 
