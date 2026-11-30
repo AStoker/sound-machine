@@ -18,6 +18,8 @@
 #                             `name:` it is given in ambience_player.files:
 #   ambience_stop()
 #   media_stop()              stop whatever Home Assistant is playing
+#   reply_stop()              cut off the ANNOUNCEMENT channel only - a spoken
+#                             reply or an HA announcement - and leave media alone
 #
 # GENERATED, FLASHED, STREAMED - and the first two are both AMBIENCES. They own a
 # mixer source, start once and run for hours; nothing about them ends, so nothing
@@ -133,6 +135,16 @@ script:
   - id: media_stop
     then:
       - media_player.stop:
+
+  # Cut off whatever is being SPOKEN - the voice reply, or an announcement Home
+  # Assistant pushed - without touching media on the other channel. Used to end
+  # a voice turn early (behavior/voice.yaml). A voice_assistant.stop cuts its own
+  # reply off already; this is for an announcement that is not a pipeline reply.
+  - id: reply_stop
+    then:
+      - media_player.stop:
+          id: external_media_player
+          announcement: true
 
   # ---- volume ----
   # The single place volume is written. Callers pass an absolute fraction; how a

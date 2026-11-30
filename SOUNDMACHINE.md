@@ -83,7 +83,10 @@ playing sound — and that single fact constrains everything downstream (see §4
 
 When the wake word fires, both background channels (noise + media) **duck** for
 the turn; the spoken reply rides the announcement channel at full volume; a
-watchdog un-ducks when the reply finishes. See `packages/behavior/voice.yaml`.
+watchdog un-ducks when the reply finishes. A turn can be **ended early** — a
+knob press at any point, "stop" while it is replying, or the wake word again —
+which also cancels Home Assistant's follow-up listening. See
+`packages/behavior/voice.yaml`.
 
 ### The light
 

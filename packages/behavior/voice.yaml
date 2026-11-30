@@ -30,15 +30,41 @@
 # two events that end a turn, plus a timeout, because a spinner that can outlive
 # its turn is worse than no spinner.
 #
-# DEFINES  sound_ducked (global), resume_if_ducked, duck_watchdog,
-#          voice_indicator, voice_indicator_stop, mww, va.
-# CONSUMES api/sound (sound_duck, sound_unduck), api/indicator
+# ENDING A TURN EARLY
+# A turn is "live" from the wake word until the pipeline goes idle - which,
+# because voice_assistant waits for its reply to finish playing, includes the
+# reply - or while anything is announcing. Three things end a live turn at once,
+# all through voice_cancel, so they cannot disagree about what "stop" means:
+#   * a press of the knob          (raised as on_knob_down, behavior/sound.yaml)
+#   * the word "stop" mid-reply    (the stop_word model, armed by stop_word_window)
+#   * the wake word again          (any detection while live is a cancel, not a
+#                                   second turn - the Voice PE behaviour)
+# voice_assistant.stop also clears Home Assistant's continued-conversation flag,
+# so a cancelled turn does not reopen the mic after a reply that ended in "?".
+#
+# THE WAKE-WORD ENGINE NOW RUNS THROUGH THE TURN (stop_after_detection: false).
+# It used to park itself on detection and restart in on_end, which meant nothing
+# on the device could hear you during a turn - the reason "stop" could not work.
+# It shares the mic with the pipeline through the microphone source; Voice PE
+# runs the same arrangement on the same S3.
+#
+# DEFINES  sound_ducked, voice_interrupted (globals), resume_if_ducked,
+#          duck_watchdog, voice_indicator, voice_indicator_stop, voice_cancel,
+#          voice_interrupt, stop_word_window, mww, okay_nabu, stop_word, va.
+# CONSUMES api/sound (sound_duck, sound_unduck, reply_stop), api/indicator
 #          (indicator_cycle_set), i2s_mics + external_media_player
 #          (hw/audio_chain).
 # =====================================================================
 globals:
   # Did WE duck the background sound for a voice turn? Guards the restore.
   - id: sound_ducked
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # Result of the last voice_interrupt: true if it found a live turn and ended
+  # it. ESPHome scripts cannot return a value, so this is how a caller learns
+  # whether its gesture was spent on the voice turn (see on_knob_down).
+  - id: voice_interrupted
     type: bool
     restore_value: no
     initial_value: 'false'
@@ -96,22 +122,114 @@ script:
           id: indicator_cycle_set
           enabled: false
 
+  # ---- ending a turn early ----
+  # The one teardown. Every step is idempotent, because on_end / on_error may or
+  # may not follow a cancelled pipeline and will repeat some of this harmlessly.
+  # Order matters only at the top: stop the pipeline first (which also cuts its
+  # own reply off and clears continued conversation), then anything else still
+  # announcing - an HA announcement that is not a pipeline reply.
+  - id: voice_cancel
+    then:
+      - voice_assistant.stop:
+      - if:
+          condition:
+            media_player.is_announcing: external_media_player
+          then:
+            - script.execute: reply_stop
+      - script.stop: stop_word_window
+      - micro_wake_word.disable_model: stop_word
+      - script.execute: voice_indicator_stop
+      # The watchdog would only restore on a timeout now; restore right away.
+      - script.stop: duck_watchdog
+      - script.execute: resume_if_ducked
+
+  # "End the live turn, if there is one." The single definition of a live turn,
+  # shared by the knob and the wake word handler so they cannot drift apart.
+  # Sets voice_interrupted BEFORE cancelling; everything here runs synchronously,
+  # so a caller can read the global on its very next action.
+  - id: voice_interrupt
+    then:
+      - if:
+          condition:
+            or:
+              - voice_assistant.is_running:
+              - media_player.is_announcing: external_media_player
+          then:
+            - lambda: 'id(voice_interrupted) = true;'
+            - script.execute: voice_cancel
+          else:
+            - lambda: 'id(voice_interrupted) = false;'
+
+  # Arms "stop" for the length of one spoken reply, then disarms it. Launched
+  # from on_tts_end, so a continued-conversation follow-up gets its own window.
+  # WHY ONLY DURING THE REPLY: while the device is LISTENING, "stop" is often
+  # part of a real command - "stop the noise", "stop playing" - and a live stop
+  # model would cancel the turn on the first word of it. During listening the
+  # knob is the instant cancel, and "never mind" is a built-in Home Assistant
+  # intent that ends the turn silently.
+  # mode: restart, so back-to-back replies cannot leave two copies racing to
+  # disable the model.
+  - id: stop_word_window
+    mode: restart
+    then:
+      - wait_until:
+          condition:
+            media_player.is_announcing: external_media_player
+          timeout: ${duck_reply_start_timeout}
+      - if:
+          condition:
+            media_player.is_announcing: external_media_player
+          then:
+            - delay: ${stop_word_arm_delay}
+            - micro_wake_word.enable_model: stop_word
+            - wait_until:
+                condition:
+                  not:
+                    media_player.is_announcing: external_media_player
+                timeout: ${duck_reply_end_timeout}
+      - micro_wake_word.disable_model: stop_word
+
 micro_wake_word:
   id: mww
   microphone:
     microphone: i2s_mics
     channels: 0                 # 0 = the XVF3800's clean beamformed output
-  stop_after_detection: true    # yield the mic to the pipeline on detect; it is
-                                # restarted in the voice assistant's on_end
+  # Keep listening through a turn - see the header. A detection does not repeat
+  # on its own tail: the model ignores the windows after a detection.
+  stop_after_detection: false
   models:
+    # Fixed ids. HA's wake word select keys on the phrase, not the id, but a
+    # fixed id keeps the persisted enable bit stable across future model swaps.
     - model: ${wake_word_model}
+      id: okay_nabu
       probability_cutoff: ${wake_word_cutoff}
+    # internal: never offered to HA, and HA's set_configuration never touches it
+    # (it only enables/disables the models it was offered). Only the first model
+    # is enabled on first boot, so this starts disabled.
+    - model: ${stop_word_model}
+      id: stop_word
+      probability_cutoff: ${stop_word_cutoff}
+      internal: true
+  # Voice activity detection as a second opinion: a detection only counts if the
+  # VAD model also hears speech. Cuts triggers from non-speech (a noise colour
+  # changing, a TV); it cannot help with real conversation - that is the cutoff's
+  # job, above. Logs "...but VAD model doesn't" when it blocks one.
+  vad:
   on_wake_word_detected:
-    - script.execute: voice_indicator
-    - script.execute: sound_duck
-    - lambda: 'id(sound_ducked) = true;'
-    - script.execute: duck_watchdog
-    - voice_assistant.start:
+    # Mid-turn, ANY detection - "stop", or the wake word again - ends the turn.
+    - script.execute: voice_interrupt
+    - if:
+        condition:
+          # Not mid-turn: start one. "Stop" can only be live mid-turn, but its
+          # enable bit is persisted, so a reboot mid-reply could leave it armed;
+          # it must never START a turn.
+          lambda: 'return !id(voice_interrupted) && wake_word != "Stop";'
+        then:
+          - script.execute: voice_indicator
+          - script.execute: sound_duck
+          - lambda: 'id(sound_ducked) = true;'
+          - script.execute: duck_watchdog
+          - voice_assistant.start:
 
 voice_assistant:
   id: va
@@ -135,17 +253,36 @@ voice_assistant:
   noise_suppression_level: 0    # the XVF3800 already does this in hardware
   # --- wake-word lifecycle (the manual pattern) ---
   on_client_connected:
+    # The stop word's enable bit is persisted in flash; never come up armed.
+    - micro_wake_word.disable_model: stop_word
     - micro_wake_word.start:
   on_client_disconnected:
     - voice_assistant.stop:
     - micro_wake_word.stop:
-  # Restart wake-word listening at the end of each turn. Un-ducking is NOT done
-  # here: duck_watchdog keys off the reply announcement, which outlasts the
-  # pipeline-end event.
+  # Arm "stop" for this reply (its window waits for playback to actually start).
+  on_tts_end:
+    - script.execute: stop_word_window
+  # on_end fires when Home Assistant's pipeline ends - right after it hands over
+  # the reply URL, i.e. as the reply STARTS playing, not when it finishes. So
+  # nothing here may tear down the stop window or the ducking: both key off the
+  # announcement and end themselves when the reply does.
+  # The engine no longer stops on detection, so there is normally nothing to
+  # restart; it is only started if something else stopped it, rather than
+  # logging "already running" on every turn.
   on_end:
     - script.execute: voice_indicator_stop
-    - micro_wake_word.start:
+    - if:
+        condition:
+          not:
+            micro_wake_word.is_running:
+        then:
+          - micro_wake_word.start:
   on_error:
     - script.execute: voice_indicator_stop
     - script.execute: resume_if_ducked
-    - micro_wake_word.start:
+    - if:
+        condition:
+          not:
+            micro_wake_word.is_running:
+        then:
+          - micro_wake_word.start:

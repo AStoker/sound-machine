@@ -288,10 +288,33 @@ substitutions:
   volume_step_at_full: "0.06"
 
   # ---- Voice assistant + ducking ----
-  wake_word_model: okay_nabu
-  # 0.9, down from the 0.97 default: a bit more forgiving, especially once
-  # background sound resumes after a turn.
-  wake_word_cutoff: "0.9"
+  # The okay_nabu build Home Assistant Voice PE ships (2024-12-26), NOT the bare
+  # `okay_nabu` shorthand. The shorthand resolves to an older build in
+  # esphome/micro-wake-word-models whose own manifest cutoff is 0.97 - and this
+  # used to run it at 0.9, i.e. MORE permissive than its author's default, which
+  # is exactly "fires on ordinary conversation in the room".
+  # Voice PE's published measurements for THIS build, false accepts per hour on
+  # the Dinner Party Corpus (overlapping conversational speech - our failure case):
+  #   0.85 -> 0.000   (its manifest default, Voice PE's "Slightly sensitive")
+  #   0.69 -> 0.376   0.56 -> 0.751
+  # Those were measured on Voice PE's mics, not the XVF3800, so treat them as the
+  # shape of the curve rather than a promise. Still false-firing: go UP (0.90+).
+  # Missing you across the room: come down a step, not to the bottom.
+  # Changing the model changes nothing in Home Assistant - the wake word select
+  # keys on the phrase ("Okay Nabu"), and the model id below is fixed.
+  wake_word_model: https://github.com/kahrendt/microWakeWord/releases/download/okay_nabu_20241226.3/okay_nabu.json
+  wake_word_cutoff: "0.85"
+  # The "stop" word. Internal (never offered in HA's wake word selects) and
+  # enabled ONLY while a spoken reply is playing - see stop_word_window in
+  # behavior/voice.yaml for why not during listening too. 0.5 is the manifest
+  # default, and the same value Voice PE ships.
+  stop_word_model: https://github.com/kahrendt/microWakeWord/releases/download/stop/stop.json
+  stop_word_cutoff: "0.5"
+  # How long after a reply starts playing before "stop" is armed. Gives the
+  # XVF3800's echo canceller a moment on the reply's onset, so the device does
+  # not stop itself on its own voice (a reply containing the word "stop"). The
+  # knob is not delayed - this only covers the spoken word. Voice PE uses 1s.
+  stop_word_arm_delay: 1s
   mic_mute_update_interval: 60s      # was 1s - quieter logs, still functional
   duck_decibels: "15"                # dip applied to background sound for a turn
   # In MILLISECONDS, not a time period: these are passed as script parameters

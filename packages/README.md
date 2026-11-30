@@ -35,7 +35,7 @@ hardware behind it, which is what makes the invariants enforceable:
 | api file | is the only writer of | key verbs |
 |---|---|---|
 | `api/display.yaml`   | the display driver        | `display_show_code`, `display_show_status`, `display_set_alert`, `display_show_message` |
-| `api/sound.yaml`     | the audio chain           | `noise_play`, `noise_stop`, `ambience_play(name)`, `ambience_stop`, `media_stop`, `volume_apply`, `sound_duck`/`sound_unduck` |
+| `api/sound.yaml`     | the audio chain           | `noise_play`, `noise_stop`, `ambience_play(name)`, `ambience_stop`, `media_stop`, `reply_stop`, `volume_apply`, `sound_duck`/`sound_unduck` |
 | `api/light.yaml`     | the crescent strip        | `crescent_off`, `crescent_static`, `crescent_effect` |
 | `api/indicator.yaml` | the knob NeoPixel         | `indicator_set_hue`, `indicator_flash`, `indicator_glow_set`, `indicator_cycle_set` |
 
@@ -67,7 +67,7 @@ touches anything that talks to a bus.
 
 | event script | raised by | implemented in |
 |---|---|---|
-| `on_knob_turn(clicks)` / `on_knob_tap` / `on_knob_hold` | `hw/knob.yaml` | `behavior/sound.yaml` |
+| `on_knob_turn(clicks)` / `on_knob_down` / `on_knob_tap` / `on_knob_hold` | `hw/knob.yaml` | `behavior/sound.yaml` |
 | `on_touch_tap` / `on_touch_hold` | `hw/touch.yaml` | `behavior/light.yaml` |
 | `on_hand_near_changed` | `hw/proximity.yaml` | `behavior/sound.yaml` |
 | `on_external_power_changed` / `on_battery_low_changed` | `hw/power.yaml` | `behavior/power.yaml` |
